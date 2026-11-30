@@ -21,6 +21,35 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
+  changes:
+    name: Detect desktop changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check if desktop or CI workflow changed
+        id: filter
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+
+          if git diff --name-only "$BASE_SHA" "$HEAD_SHA" -- desktop/ .github/workflows/ci.yml | grep -q .; then
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "desktop=false" >> "$GITHUB_OUTPUT"
+          fi
+
   packages:
     name: Packages (Linux)
     runs-on: ubuntu-24.04
@@ -52,6 +81,8 @@ jobs:
 
   desktop-macos:
     name: Clipy Local (macOS)
+    needs: changes
+    if: ${{ needs.changes.outputs.desktop == 'true' }}
     runs-on: macos-15
     timeout-minutes: 60
     defaults:
@@ -113,6 +144,8 @@ jobs:
 
   desktop-windows:
     name: Clipy Local (Windows compile)
+    needs: changes
+    if: ${{ needs.changes.outputs.desktop == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
